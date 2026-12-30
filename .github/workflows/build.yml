@@ -1,0 +1,27 @@
+name: Compilar VST3
+on: [push, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar
+        run: cmake -S . -B build -A x64
+      - name: Probar el procesamiento
+        run: |
+          cmake --build build --config Release --target dsp_tests
+          ./build/Release/dsp_tests.exe
+      - name: Compilar VST3
+        run: cmake --build build --config Release --target SpectraVoxRR_VST3 --parallel
+      - name: Validar con pluginval
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.3/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath .
+          $vst = (Resolve-Path "build/SpectraVoxRR_artefacts/Release/VST3/SpectraVoxRR.vst3").Path
+          $p = Start-Process ./pluginval.exe -ArgumentList "--strictness-level 5 --validate-in-process --output-dir logs --validate `"$vst`"" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpectraVoxRR-VST3
+          path: build/SpectraVoxRR_artefacts/Release/VST3/
